@@ -10,6 +10,33 @@ body.hall { min-height: 100vh; min-height: 100dvh; overflow: hidden; background:
 .hall-cena { display: block; opacity: 0; transition: opacity .8s ease; touch-action: manipulation; }
 body.com-3d .hall-cena { opacity: 1; }
 
+/* carregamento do hospital 3D */
+.hall-carregando { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px; color: #f3efe6; text-align: center;
+  background: radial-gradient(120% 90% at 50% 38%, #1d5b5a 0%, #12393f 46%, #0a2128 100%); transition: opacity .7s ease, visibility 0s linear .7s; }
+.hall-carregando::before { content: ""; position: absolute; inset: 0; opacity: .14; pointer-events: none;
+  background: repeating-linear-gradient(90deg, rgba(255,255,255,.5) 0 1px, transparent 1px 48px), repeating-linear-gradient(0deg, rgba(255,255,255,.5) 0 1px, transparent 1px 48px);
+  -webkit-mask-image: radial-gradient(70% 60% at 50% 45%, #000 0%, transparent 100%); mask-image: radial-gradient(70% 60% at 50% 45%, #000 0%, transparent 100%); }
+body.carregou .hall-carregando { opacity: 0; visibility: hidden; pointer-events: none; }
+.hc-conteudo { position: relative; display: flex; flex-direction: column; align-items: center; width: min(520px, 100%); font-size: clamp(14px, 1.1vw + 8px, 30px); }
+.hc-marca { display: grid; place-items: center; width: 4.6em; height: 4.6em; border-radius: 1.4em; color: #fff; background: linear-gradient(140deg, #19a394, #0f6b64); box-shadow: 0 0 0 .45em rgba(45,212,191,.12), 0 1.2em 3em rgba(0,0,0,.35); }
+.hc-marca svg { width: 2.6em; height: 2.6em; }
+.hc-nome { margin-top: .9em; font-size: 2.2em; font-weight: 800; letter-spacing: -.01em; line-height: 1.05; color: #fffaf0; }
+.hc-nome small { display: block; margin-top: .45em; font-size: .34em; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; color: #8fd9cc; }
+.hc-ecg { width: min(26em, 100%); height: auto; margin: 1.6em 0 .6em; overflow: visible; }
+.hc-ecg path { fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.hc-ecg-base { stroke: rgba(143,217,204,.18); }
+.hc-ecg-pulso { stroke: #5eead4; stroke-dasharray: 22 78; stroke-dashoffset: 100; filter: drop-shadow(0 0 6px rgba(94,234,212,.85)); }
+.hc-texto { min-height: 1.5em; font-size: 1em; font-weight: 600; color: #d9ebe6; }
+.hc-barra { width: min(18em, 80%); height: .3em; margin-top: 1em; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; }
+.hc-barra i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2dd4bf, #a7f3d0); transform: scaleX(.08); transform-origin: left; transition: transform .45s ease; }
+@media (prefers-reduced-motion: no-preference) {
+  .hc-ecg-pulso { animation: batimento 1.7s linear infinite; }
+  .hc-marca { animation: respirar 1.7s ease-in-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) { .hc-ecg-pulso { stroke-dasharray: none; } }
+@keyframes batimento { to { stroke-dashoffset: 0; } }
+@keyframes respirar { 0%, 100% { transform: scale(1); } 18% { transform: scale(1.06); } 32% { transform: scale(.99); } }
+
 .hall-topo { position: fixed; z-index: 30; top: 14px; left: 16px; right: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; pointer-events: none; }
 .hall-topo > * { pointer-events: auto; }
 .hall-topo .marca { padding: 8px 14px 8px 8px; border-radius: 16px; background: rgba(255, 252, 246, .86); backdrop-filter: blur(12px); box-shadow: 0 6px 24px rgba(30, 24, 16, .12); }
@@ -87,3 +114,7 @@ body.em-intro .hall-login { animation: chegar .7s .35s ease both; }
   .hs span { font-size: 11.5px; padding: 4px 8px; }
 }
 @media (max-height: 560px) and (max-width: 1000px) { .hall-setor { bottom: 120px; } }
+
+/* telas grandes (TV / projetor): interface cresce junto, sem mexer no 3D */
+@media (min-width: 1800px) and (min-height: 900px) { .hall-topo, .hall-menu, .hall-login, .hall-setor { zoom: 1.3; } .hs { margin: -27.5px 0 0 -27.5px; } .hs i, .hs span { zoom: 1.25; } }
+@media (min-width: 2500px) and (min-height: 1300px) { .hall-topo, .hall-menu, .hall-login, .hall-setor { zoom: 2.4; } .hs { margin: -48px 0 0 -48px; } .hs i, .hs span { zoom: 2.2; } }

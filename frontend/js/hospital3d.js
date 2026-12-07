@@ -29,11 +29,11 @@ const suave = t => t * t * t * (t * (t * 6 - 15) + 10);
 const senoide = t => 0.5 - 0.5 * Math.cos(Math.PI * t);
 const lim = (v, a, b) => Math.min(b, Math.max(a, v));
 
-export async function iniciarHospital({ canvas, nivel = "medio", intro = true, reduzido = false, aoProjetar, aoFimIntro, aoFalhar }) {
+export async function iniciarHospital({ canvas, nivel = "medio", intro = true, reduzido = false, aoProjetar, aoFimIntro, aoFalhar, aoProgresso }) {
   const T0 = performance.now();
   // a montagem é fatiada (cede a vez ao navegador entre etapas) para não travar o login nem o primeiro toque
   const etapas = [];
-  const pausa = () => { etapas.push(Math.round(performance.now() - T0)); return pausa0(); };
+  const pausa = () => { etapas.push(Math.round(performance.now() - T0)); aoProgresso && aoProgresso(Math.min(1, etapas.length / 7)); return pausa0(); };
   const pausa0 = () => new Promise(r => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 80 }) : setTimeout(r, 16)));
   const alto = nivel === "alto", baixo = nivel === "baixo";
   let renderer;
