@@ -116,7 +116,7 @@ function projetar(lista) {
   }
 }
 
-// ---------- 3D: carregamento tardio, níveis de qualidade e modo leve ----------
+// ---------- 3D: carregamento tardio, níveis de qualidade automáticos ----------
 function nivel() {
   const nucleos = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
   if (navigator.connection && navigator.connection.saveData) return "baixo";
@@ -150,12 +150,6 @@ function semTresD() {
 }
 let pularCedo = false;
 $("pular").onclick = () => { if (hospital) hospital.pular(); else pularCedo = true; };
-$("leve").onclick = () => {
-  const leve = ler(localStorage, "sp.leve") !== "1";
-  gravar(localStorage, "sp.leve", leve ? "1" : null);
-  $("leve").setAttribute("aria-pressed", String(leve));
-  if (leve) semTresD(); else ligar3D(false);
-};
 addEventListener("pagehide", () => hospital && hospital.destruir());
 
 // ---------- acesso administrativo ----------
@@ -169,11 +163,11 @@ if (new URLSearchParams(location.search).has("admin")) {
 conferirSessao();
 painel(!celular || destino === "admin");
 if (destino === "admin") setTimeout(() => $("usuario").focus(), 50);
-const leve = ler(localStorage, "sp.leve") === "1";
-$("leve").setAttribute("aria-pressed", String(leve));
+// o antigo "modo leve" saiu: a qualidade se ajusta sozinha ao aparelho; limpa a escolha que tenha ficado salva
+gravar(localStorage, "sp.leve", null);
 if (destino && SETORES.some(s => s.id === destino)) selecionar(destino);
 if (destino === "admin") painel(true);
-if (!leve) {
+{
   const primeira = ler(sessionStorage, "sp.intro") !== "1";
   gravar(sessionStorage, "sp.intro", "1");
   const iniciar = () => ligar3D(primeira);
