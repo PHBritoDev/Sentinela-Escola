@@ -6,7 +6,7 @@
  * renderização sob demanda (parada quando nada se move), pausa com a aba oculta e descarte completo ao sair.
  * Nada aqui mostra dados reais: o painel de chamadas na parede é ilustrativo.
  * Único modelo externo: a atendente da recepção (modelos/atendente.glb, ~0,7 MB, textura WebP 2048 e malha quantizada),
- * carregada em segundo plano depois que a cena já está no ar e só nos níveis médio/alto.
+ * carregada em segundo plano depois que a cena já está no ar (em todos os níveis; só anima parada no nível alto).
  */
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
@@ -592,7 +592,7 @@ export async function iniciarHospital({ canvas, nivel = "medio", intro = true, r
     try { if (renderer.compileAsync) await renderer.compileAsync(p, camera, cena); } catch { /* compila no primeiro quadro */ }
     pedir();
   }
-  if (!baixo) carregarAtendente().catch(e => console.warn("atendente indisponível:", e && e.message));
+  carregarAtendente().catch(e => console.warn("atendente indisponível:", e && e.message));
 
   const api = {
     stats,
