@@ -17,13 +17,21 @@
 <body class="hall">
     <div class="hall-poster" aria-hidden="true"></div>
   <canvas id="cena" class="hall-cena" aria-hidden="true"></canvas>
+  <div class="hall-carregando" id="carregando" role="status" aria-live="polite">
+    <div class="hc-conteudo">
+      <span class="hc-marca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c-3.6 0-6.5 2.4-6.5 5.4 0 2.3 1.7 4.2 4.1 4.9H14.4c2.4-.7 4.1-2.6 4.1-4.9C18.5 5.4 15.6 3 12 3z"/><path d="M12 21v-7.7M12 16.4l-2.8-2.1M12 18.4l2.9-2.4"/></svg></span>
+      <h1 class="hc-nome">Sumaúma<small>Pronto atendimento</small></h1>
+      <svg class="hc-ecg" viewBox="0 0 320 64" aria-hidden="true"><path class="hc-ecg-base" d="M0 34h92l10-12 9 26 13-44 13 54 10-24h173"/><path class="hc-ecg-pulso" pathLength="100" d="M0 34h92l10-12 9 26 13-44 13 54 10-24h173"/></svg>
+      <p class="hc-texto" id="carregando-texto">Preparando o hospital…</p>
+      <div class="hc-barra" aria-hidden="true"><i id="carregando-barra"></i></div>
+    </div>
+  </div>
   <div id="pontos" class="hall-pontos" aria-label="Setores no hospital"></div>
 
   <header class="hall-topo">
     <span class="marca"><span class="marca-icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c-3.6 0-6.5 2.4-6.5 5.4 0 2.3 1.7 4.2 4.1 4.9H14.4c2.4-.7 4.1-2.6 4.1-4.9C18.5 5.4 15.6 3 12 3z"/><path d="M12 21v-7.7M12 16.4l-2.8-2.1M12 18.4l2.9-2.4"/></svg></span><span>Sumaúma<small>Pronto atendimento</small></span></span>
     <div class="hall-topo-acoes">
       <button type="button" class="chip" id="pular" hidden>Pular abertura ⏭</button>
-      <button type="button" class="chip" id="leve" aria-pressed="false" title="Desliga o 3D para economizar bateria e dados">Modo leve</button>
       <a class="chip" href="tv.html" target="_blank" rel="noopener">📺 Painel da TV</a>
       <button type="button" class="chip" id="chip-admin" title="Acesso administrativo (Ctrl+Shift+M)">Administrador</button>
     </div>

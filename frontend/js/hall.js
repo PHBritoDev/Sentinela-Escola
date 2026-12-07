@@ -116,7 +116,7 @@ function projetar(lista) {
   }
 }
 
-// ---------- 3D: carregamento tardio, níveis de qualidade e modo leve ----------
+// ---------- 3D: carregamento tardio, níveis de qualidade automáticos ----------
 function nivel() {
   const nucleos = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
   if (navigator.connection && navigator.connection.saveData) return "baixo";
@@ -125,6 +125,15 @@ function nivel() {
   return "alto";
 }
 function webglOk() { try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { return false; } }
+
+// tela de carregamento: cobre o fundo 2D enquanto o 3D é montado; some ao abrir (ou se o 3D não vier)
+const FRASES = ["Preparando o hospital…", "Erguendo a fachada…", "Acendendo as luzes…", "Organizando a recepção…", "Abrindo as portas…"];
+function progresso(k) {
+  $("carregando-barra").style.transform = `scaleX(${Math.max(0.08, k)})`;
+  $("carregando-texto").textContent = FRASES[Math.min(FRASES.length - 1, Math.floor(k * FRASES.length))];
+}
+function fimCarregando() { document.body.classList.add("carregou"); }
+setTimeout(fimCarregando, 15000); // rede muito lenta: libera a tela; o 3D entra por cima quando chegar
 
 async function ligar3D(comIntro) {
   if (hospital || !webglOk()) return semTresD();
@@ -135,27 +144,22 @@ async function ligar3D(comIntro) {
   try {
   hospital = await mod.iniciarHospital({
     canvas: $("cena"), nivel: nivel(), intro: fazerIntro, reduzido,
-    aoProjetar: projetar,
+    aoProjetar: projetar, aoProgresso: progresso,
     aoFimIntro: () => { document.body.classList.remove("em-intro"); $("pular").hidden = true; if (setorAtual) setTimeout(() => hospital && hospital.focar(setorAtual)); },
     aoFalhar: () => semTresD()
   });
   } catch (e) { console.warn("3D indisponível:", e && e.message); hospital = null; }
   if (!hospital) return semTresD();
   if (pularCedo) hospital.pular();
-  document.body.classList.add("com-3d");
+  progresso(1);
+  document.body.classList.add("com-3d"); fimCarregando();
 }
 function semTresD() {
   if (hospital) { hospital.destruir(); hospital = null; }
-  document.body.classList.remove("com-3d", "em-intro"); $("pular").hidden = true;
+  document.body.classList.remove("com-3d", "em-intro"); $("pular").hidden = true; fimCarregando();
 }
 let pularCedo = false;
 $("pular").onclick = () => { if (hospital) hospital.pular(); else pularCedo = true; };
-$("leve").onclick = () => {
-  const leve = ler(localStorage, "sp.leve") !== "1";
-  gravar(localStorage, "sp.leve", leve ? "1" : null);
-  $("leve").setAttribute("aria-pressed", String(leve));
-  if (leve) semTresD(); else ligar3D(false);
-};
 addEventListener("pagehide", () => hospital && hospital.destruir());
 
 // ---------- acesso administrativo ----------
@@ -169,11 +173,11 @@ if (new URLSearchParams(location.search).has("admin")) {
 conferirSessao();
 painel(!celular || destino === "admin");
 if (destino === "admin") setTimeout(() => $("usuario").focus(), 50);
-const leve = ler(localStorage, "sp.leve") === "1";
-$("leve").setAttribute("aria-pressed", String(leve));
+// o antigo "modo leve" saiu: a qualidade se ajusta sozinha ao aparelho; limpa a escolha que tenha ficado salva
+gravar(localStorage, "sp.leve", null);
 if (destino && SETORES.some(s => s.id === destino)) selecionar(destino);
 if (destino === "admin") painel(true);
-if (!leve) {
+{
   const primeira = ler(sessionStorage, "sp.intro") !== "1";
   gravar(sessionStorage, "sp.intro", "1");
   const iniciar = () => ligar3D(primeira);
