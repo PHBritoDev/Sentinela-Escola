@@ -140,6 +140,38 @@ test("almoxarifado: cadastro, entrada e saída sem estoque negativo", async () =
   assert.equal((await med("POST", "/api/estoque", { nome: "X item" })).status, 403);
 });
 
+test("segurança extra: origem externa, corpo não-JSON e senha fraca são recusados", async () => {
+  const fora = await fetch(base + "/api/logout", { method: "POST", headers: { "Content-Type": "application/json", "X-Saude-Plus": "1", "Sec-Fetch-Site": "cross-site" }, body: "{}" });
+  assert.equal(fora.status, 403);
+  const origem = await fetch(base + "/api/logout", { method: "POST", headers: { "Content-Type": "application/json", "X-Saude-Plus": "1", Origin: "https://site-malicioso.example" }, body: "{}" });
+  assert.equal(origem.status, 403);
+  const form = await fetch(base + "/api/login", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Saude-Plus": "1" }, body: "usuario=a&senha=b" });
+  assert.equal(form.status, 415);
+  assert.equal((await adm("POST", "/api/usuarios", { usuario: "fraco", senha: "12345678", tipo: "triagem" })).status, 400);
+  assert.equal((await adm("POST", "/api/usuarios", { usuario: "fraco", senha: "fraco-2024!", tipo: "triagem" })).status, 400, "senha contendo o usuário");
+  const r = await fetch(base + "/");
+  assert.equal(r.headers.get("cross-origin-resource-policy"), "same-origin");
+});
+
+test("troca de senha: exige a atual, derruba os outros aparelhos; admin pode redefinir", async () => {
+  assert.equal((await adm("POST", "/api/usuarios", { usuario: "troca", nome: "Troca", senha: SENHA, tipo: "triagem" })).status, 201);
+  const a = cliente(), b = cliente();
+  await a.login("troca", SENHA); await b.login("troca", SENHA);
+  assert.equal((await a("POST", "/api/senha", { atual: "errada-123", nova: "Outra-Senha-Forte-7" })).status, 401);
+  assert.equal((await a("POST", "/api/senha", { atual: SENHA, nova: "123" })).status, 400);
+  assert.equal((await a("POST", "/api/senha", { atual: SENHA, nova: "Outra-Senha-Forte-7" })).status, 200);
+  assert.equal((await a("GET", "/api/me")).status, 200, "aparelho atual continua");
+  assert.equal((await b("GET", "/api/me")).status, 401, "outro aparelho foi desconectado");
+  assert.equal((await anon("POST", "/api/login", { usuario: "troca", senha: SENHA })).status, 401, "senha antiga não vale mais");
+  assert.equal((await adm("POST", "/api/usuarios/troca/senha", { senha: "Nova-Do-Admin-42" })).status, 200);
+  assert.equal((await a("GET", "/api/me")).status, 401, "redefinição do admin desconecta a pessoa");
+  const c = cliente(); await c.login("troca", "Nova-Do-Admin-42");
+  assert.equal((await c("POST", "/api/sessoes/encerrar")).status, 200);
+  assert.equal((await c("GET", "/api/me")).status, 401);
+  const rec = cliente(); await rec.login("recep", SENHA);
+  assert.equal((await rec("POST", "/api/usuarios/troca/senha", { senha: "Qualquer-Coisa-9" })).status, 403);
+});
+
 test("limite de tentativas de login", async () => {
   const c = cliente();
   let ultimo;
