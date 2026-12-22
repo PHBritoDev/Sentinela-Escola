@@ -414,3 +414,12 @@ input[readonly] { background: var(--superficie-2); }
 .grade > *, .cartao { min-width: 0; }
 .cartao-cabeca { flex-wrap: wrap; row-gap: 10px; }
 .tabela { min-width: 560px; }
+
+/* medidor de força da senha */
+.forca { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 8px; }
+.forca i { height: 4px; border-radius: 4px; background: var(--borda, #e2e8f0); transition: background .2s ease; }
+.forca[data-n="1"] i:nth-child(-n+1) { background: #dc2626; }
+.forca[data-n="2"] i:nth-child(-n+2) { background: #f59e0b; }
+.forca[data-n="3"] i:nth-child(-n+3) { background: #0ea5a4; }
+.forca[data-n="4"] i { background: #16a34a; }
+.forca-dica { display: block; margin-top: 4px; color: var(--texto-suave, #64748b); font-size: 12px; }

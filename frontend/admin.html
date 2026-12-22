@@ -110,11 +110,13 @@
       try {
         const lista = await API.get("/usuarios");
         $("usuarios").innerHTML = lista.map(u => '<li class="item-fila" style="cursor:default"><span class="avatar">' + esc(SP.iniciais(u.nome)) + '</span><div><div class="nome">' + esc(u.nome) + '</div><div class="meta"><span>@' + esc(u.usuario) + '</span><span class="selo selo-neutro">' + esc((PERFIS[u.tipo] || {}).nome || u.tipo) + "</span></div></div>" +
-          '<div class="lado">' + (u.usuario === sessao.usuario ? '<span class="espera">você</span>' : '<button class="btn btn-perigo btn-p" data-excluir="' + esc(u.usuario) + '">Excluir</button>') + "</div></li>").join("");
+          '<div class="lado">' + (u.usuario === sessao.usuario ? '<span class="espera">você</span>' : '<button class="btn btn-fantasma btn-p" data-senha="' + esc(u.usuario) + '">Senha</button> <button class="btn btn-perigo btn-p" data-excluir="' + esc(u.usuario) + '">Excluir</button>') + "</div></li>").join("");
       } catch (e) { toast(e.message, "erro"); }
     }
 
     $("usuarios").addEventListener("click", e => {
+      const ps = e.target.closest("[data-senha]");
+      if (ps) return SP.dialogoSenha({ usuario: ps.dataset.senha });
       const b = e.target.closest("[data-excluir]");
       if (b && confirm("Excluir o usuário " + b.dataset.excluir + "?")) acao(b, async () => { await API.del("/usuarios/" + encodeURIComponent(b.dataset.excluir)); toast("Usuário excluído.", "sucesso"); carregarUsuarios(); });
     });

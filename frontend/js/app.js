@@ -209,6 +209,7 @@
         MODULOS.filter(m => !m.novaAba).map(m => '<option value="' + m.id + '"' + (m.id === modulo ? " selected" : "") + ">" + m.rotulo + "</option>").join("") + "</select></label>" : "") +
       '<button type="button" class="btn btn-fantasma btn-p btn-admin" id="btn-admin" title="Acesso administrativo (Ctrl+Shift+M)" aria-label="Acesso administrativo">' + ICONES.chave + "</button>" +
       '<div class="usuario-topo"><span class="avatar">' + esc(iniciais(s.nome)) + '</span><span class="quem"><b>' + esc(s.nome) + "</b><span>" + esc((PERFIS[s.tipo] || {}).nome || s.tipo) + "</span></span>" +
+      '<button class="btn btn-fantasma btn-p" id="minha-senha" title="Minha senha e sessões" aria-label="Minha senha e sessões">' + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>' + "</button>" +
       '<button class="btn btn-fantasma btn-p" id="sair" title="Sair">' + ICONES.sair + "<span>Sair</span></button></div>";
     document.body.prepend(topo);
     const rel = topo.querySelector("#relogio-topo");
@@ -220,7 +221,46 @@
       const m = MODULOS.find(x => x.id === sel.value);
       try { await API.post("/admin/setor", { setor: m.id }); location.href = m.href; } catch (e) { toast(e.message, "erro"); sel.value = modulo; }
     };
+    topo.querySelector("#minha-senha").onclick = () => dialogoSenha({ propria: true });
     topo.querySelector("#sair").onclick = async () => { try { await API.post("/logout"); } catch { /* ignora */ } limparSessao(); location.href = "index.html"; };
+  }
+
+  // ---------- senha (própria ou redefinição pelo admin) ----------
+  function forca(senha) {
+    let n = 0; const s = String(senha || "");
+    if (s.length >= 8) n++; if (s.length >= 12) n++;
+    if (/[a-z]/.test(s) && /[A-Z]/.test(s)) n++; if (/\d/.test(s)) n++; if (/[^A-Za-z0-9]/.test(s)) n++;
+    return Math.min(4, n);
+  }
+  function dialogoSenha({ propria = false, usuario = "" } = {}) {
+    let d = document.getElementById("dialogo-senha");
+    if (!d) { d = document.createElement("dialog"); d.id = "dialogo-senha"; d.className = "dialogo"; d.setAttribute("aria-labelledby", "dialogo-senha-t"); document.body.appendChild(d); }
+    const titulo = propria ? "Minha senha" : "Redefinir senha de @" + esc(usuario);
+    d.innerHTML = '<form method="dialog" class="dialogo-topo"><h2 id="dialogo-senha-t">' + titulo + '</h2><button class="btn btn-fantasma btn-p" aria-label="Fechar">✕</button></form>' +
+      '<form class="campos" id="form-senha" novalidate>' +
+      (propria ? '<div class="campo"><label for="s-atual">Senha atual</label><input id="s-atual" type="password" autocomplete="current-password" required></div>' : '<p>A pessoa será desconectada de todos os aparelhos e entrará com a nova senha.</p>') +
+      '<div class="campo"><label for="s-nova">Nova senha</label><input id="s-nova" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>' +
+      '<div class="forca" aria-hidden="true"><i></i><i></i><i></i><i></i></div><small class="forca-dica" id="s-dica">Mínimo de 8 caracteres. Misture letras, números e símbolos.</small></div>' +
+      '<div class="campo"><label for="s-conf">Repita a nova senha</label><input id="s-conf" type="password" autocomplete="new-password" required></div>' +
+      '<div class="acoes"><button class="btn" id="s-salvar">Salvar senha</button>' + (propria ? '<button type="button" class="btn btn-fantasma" id="s-todas">Sair de todos os aparelhos</button>' : "") + "</div></form>";
+    const $d = id => d.querySelector("#" + id);
+    const nomes = ["Muito fraca", "Fraca", "Razoável", "Boa", "Forte"];
+    $d("s-nova").oninput = () => { const f = forca($d("s-nova").value); d.querySelector(".forca").dataset.n = f; $d("s-dica").textContent = $d("s-nova").value ? "Força: " + nomes[f] : "Mínimo de 8 caracteres. Misture letras, números e símbolos."; };
+    $d("form-senha").onsubmit = e => {
+      e.preventDefault();
+      const nova = $d("s-nova").value;
+      if (nova.length < 8) return toast("A nova senha precisa de pelo menos 8 caracteres.", "erro");
+      if (nova !== $d("s-conf").value) return toast("As duas senhas não são iguais.", "erro");
+      acao($d("s-salvar"), async () => {
+        if (propria) await API.post("/senha", { atual: $d("s-atual").value, nova });
+        else await API.post("/usuarios/" + encodeURIComponent(usuario) + "/senha", { senha: nova });
+        d.close(); toast(propria ? "Senha alterada. Outros aparelhos foram desconectados." : "Senha redefinida.", "sucesso");
+      });
+    };
+    if (propria) $d("s-todas").onclick = () => acao($d("s-todas"), async () => { await API.post("/sessoes/encerrar"); limparSessao(); location.href = "index.html"; });
+    d.onclick = e => { if (e.target === d) d.close(); };
+    if (d.showModal) { if (!d.open) d.showModal(); } else d.setAttribute("open", "");
+    (propria ? $d("s-atual") : $d("s-nova")).focus();
   }
 
   /** Chama um paciente na TV da sala de espera. */
@@ -236,5 +276,5 @@
     return refs;
   }
 
-  window.SP = { API, PERFIS, RISCOS, STATUS, ICONES, sessao, salvarSessao, limparSessao, esc, hora, espera, minutosDesde, seloRisco, seloStatus, seloPref, iniciais, toast, faixaSimulacao, acessoAdmin, AVISO, MODULOS, acao, aCada, proteger, chamarNaTv, referencias };
+  window.SP = { API, PERFIS, RISCOS, STATUS, ICONES, sessao, salvarSessao, limparSessao, esc, hora, espera, minutosDesde, seloRisco, seloStatus, seloPref, iniciais, toast, faixaSimulacao, acessoAdmin, dialogoSenha, AVISO, MODULOS, acao, aCada, proteger, chamarNaTv, referencias };
 })();

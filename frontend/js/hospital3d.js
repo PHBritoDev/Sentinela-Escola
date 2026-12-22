@@ -187,6 +187,9 @@ export async function iniciarHospital({ canvas, nivel = "medio", intro = true, r
   mat("faixaAmbar", { color: 0xd98a1c, roughness: 0.6 });
   mat("faixaAzul", { color: 0x3a6fd8, roughness: 0.6 });
   mat("faixaVerde", { color: 0x2f9a55, roughness: 0.6 });
+  mat("vermelho", { color: 0xc62828, roughness: 0.45 });
+  mat("pneu", { color: 0x15191b, roughness: 0.9 });
+  mat("agua", { color: 0x7cc4ec, roughness: 0.1, metalness: 0.05, transparent: true, opacity: 0.72 });
 
   // ---------- montagem: tudo que é estático vai para "baldes" por material e vira uma malha só ----------
   const baldes = new Map();
@@ -391,6 +394,85 @@ export async function iniciarHospital({ canvas, nivel = "medio", intro = true, r
   const fm = new THREE.Mesh(guardar(new THREE.PlaneGeometry(12.6, 0.3)), guardar(new THREE.MeshStandardMaterial({ map: faixaMarquise, emissive: 0xffffff, emissiveMap: faixaMarquise, emissiveIntensity: 0.9, roughness: 0.6 })));
   fm.position.set(0, 3.87, 6.11); cena.add(fm);
 
+  // ---------- detalhes de cena: ambulância, totem de emergência, relógio, cadeira de rodas, bebedouro ----------
+  // ambulância estacionada na área de embarque (vista durante a aproximação; giroflex pisca na abertura)
+  const giroflex = [];
+  {
+    const cx = 8.2, cz = 13.4;
+    const roda = new THREE.CylinderGeometry(0.42, 0.42, 0.28, 18).rotateX(Math.PI / 2);
+    const aro = new THREE.CylinderGeometry(0.2, 0.2, 0.3, 12).rotateX(Math.PI / 2);
+    for (const x of [-1.7, 1.75]) for (const z of [-0.93, 0.93]) { por("pneu", roda, cx + x, 0.42, cz + z); por("aco", aro, cx + x, 0.42, cz + z); }
+    arred("branco", 3.7, 2.25, 2.1, 0.12, cx - 0.75, 0.42, cz);
+    arred("branco", 1.55, 1.65, 2.0, 0.16, cx + 1.85, 0.42, cz);
+    arred("branco", 0.7, 0.85, 1.94, 0.12, cx + 2.85, 0.42, cz);
+    caixa("escuro", 5.6, 0.22, 2.0, cx + 0.15, 0.3, cz);
+    caixa("vidroEsc", 0.04, 0.62, 1.7, cx + 2.63, 1.32, cz);
+    for (const s of [-1, 1]) {
+      caixa("vidroEsc", 0.8, 0.52, 0.03, cx + 1.95, 1.33, cz + s * 1.0);
+      caixa("vermelho", 4.9, 0.2, 0.03, cx + 0.1, 0.98, cz + s * 1.065);
+      caixa("vermelho", 0.66, 0.2, 0.03, cx - 0.9, 1.72, cz + s * 1.065);
+      caixa("vermelho", 0.2, 0.66, 0.03, cx - 0.9, 1.49, cz + s * 1.065);
+      caixa("vidroEsc", 0.03, 0.55, 0.7, cx - 2.62, 1.6, cz + s * 0.47);
+      caixa("luzQuente", 0.04, 0.16, 0.34, cx + 3.21, 0.82, cz + s * 0.7);
+    }
+    caixa("acoEsc", 0.1, 0.3, 2.0, cx + 3.22, 0.42, cz);
+    const vermelhoLuz = guardar(new THREE.MeshStandardMaterial({ color: 0x7a1010, emissive: 0xff2a2a, emissiveIntensity: 0.3, roughness: 0.4 }));
+    const azulLuz = guardar(new THREE.MeshStandardMaterial({ color: 0x10307a, emissive: 0x3d7bff, emissiveIntensity: 0.3, roughness: 0.4 }));
+    const geoLuz = guardar(new RoundedBoxGeometry(0.62, 0.14, 0.34, 2, 0.05));
+    for (const [x, z, m] of [[1.85, -0.5, vermelhoLuz], [1.85, 0.5, azulLuz], [-2.4, -0.85, azulLuz], [-2.4, 0.85, vermelhoLuz]]) {
+      const l = new THREE.Mesh(geoLuz, m); l.position.set(cx + x, x > 0 ? 2.15 : 2.74, cz + z); cena.add(l);
+    }
+    giroflex.push(vermelhoLuz, azulLuz);
+  }
+  // totem "Emergência 24h" na calçada, iluminado nos dois lados
+  const texTotem = textura(256, 1024, (g, w, h) => {
+    g.fillStyle = "#fbfaf7"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#c62828"; const c = w / 2, y0 = 210, a = 150, b = 48;
+    g.fillRect(c - b, y0 - a / 2 - 20, b * 2, a + 40); g.fillRect(c - a / 2 - 20, y0 - b, a + 40, b * 2);
+    g.fillStyle = "#16343d"; g.textAlign = "center"; g.font = "800 36px Inter, system-ui, sans-serif"; g.fillText("EMERGÊNCIA", c, 400, w - 24);
+    g.fillStyle = "#c62828"; g.font = "900 120px Inter, system-ui, sans-serif"; g.fillText("24h", c, 560);
+    g.fillStyle = "#0f6b64"; g.fillRect(40, 640, w - 80, 6);
+    g.fillStyle = "#47606a"; g.font = "600 34px Inter, system-ui, sans-serif"; ["Pronto", "atendimento", "Sumaúma"].forEach((t, i) => g.fillText(t, c, 720 + i * 52));
+    marca(g, c, 930, 3.2, "#0f6b64", 2.2);
+  }, { repetir: false });
+  arred("acoEsc", 1.1, 4.3, 0.56, 0.06, -7.6, 0, 13.6);
+  const telaTotem = guardar(new THREE.MeshStandardMaterial({ map: texTotem, emissive: 0xffffff, emissiveMap: texTotem, emissiveIntensity: 0.85, roughness: 0.5 }));
+  for (const s of [-1, 1]) { const t = new THREE.Mesh(guardar(new THREE.PlaneGeometry(0.92, 3.68)), telaTotem); t.position.set(-7.6, 2.3, 13.6 + s * 0.285); if (s < 0) t.rotation.y = Math.PI; cena.add(t); }
+  // relógio de parede com a hora real (redesenha a cada 30 s, só se a cena estiver ativa)
+  const canRelogio = document.createElement("canvas"); canRelogio.width = canRelogio.height = 256;
+  const texRelogio = guardar(new THREE.CanvasTexture(canRelogio)); texRelogio.colorSpace = THREE.SRGBColorSpace;
+  function desenharRelogio() {
+    const g = canRelogio.getContext("2d"), d = new Date(), c = 128;
+    g.clearRect(0, 0, 256, 256);
+    g.fillStyle = "#fbfaf6"; g.beginPath(); g.arc(c, c, 120, 0, 6.3); g.fill();
+    g.lineWidth = 12; g.strokeStyle = "#16343d"; g.stroke();
+    for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; g.lineWidth = i % 3 ? 4 : 8; g.strokeStyle = "#16343d"; g.beginPath(); g.moveTo(c + Math.sin(a) * 92, c - Math.cos(a) * 92); g.lineTo(c + Math.sin(a) * 106, c - Math.cos(a) * 106); g.stroke(); }
+    const ponteiro = (ang, comp, larg, cor) => { g.strokeStyle = cor; g.lineWidth = larg; g.lineCap = "round"; g.beginPath(); g.moveTo(c, c); g.lineTo(c + Math.sin(ang) * comp, c - Math.cos(ang) * comp); g.stroke(); };
+    const m = d.getMinutes(), h = d.getHours() % 12;
+    ponteiro((h + m / 60) / 12 * 6.283, 56, 10, "#16343d");
+    ponteiro(m / 60 * 6.283, 84, 6, "#16343d");
+    g.fillStyle = "#c62828"; g.beginPath(); g.arc(c, c, 8, 0, 6.3); g.fill();
+    texRelogio.needsUpdate = true;
+  }
+  desenharRelogio();
+  const relogio = new THREE.Mesh(guardar(new THREE.CircleGeometry(0.34, 40)), guardar(new THREE.MeshBasicMaterial({ map: texRelogio, transparent: true, toneMapped: false, color: 0xe8e8e8 })));
+  relogio.position.set(-8.86, 3.25, -6.75); relogio.rotation.y = Math.PI / 2; cena.add(relogio);
+  por("acoEsc", new THREE.CylinderGeometry(0.37, 0.37, 0.05, 32).rotateZ(Math.PI / 2), -8.9, 3.25, -6.75); // aro atrás do mostrador
+  const timerRelogio = setInterval(() => { if (!document.hidden) { desenharRelogio(); pedir(); } }, 30000);
+  // bebedouro sob o relógio
+  arred("branco", 0.4, 1.0, 0.36, 0.04, -8.62, 0, -6.75);
+  caixa("acoEsc", 0.3, 0.04, 0.2, -8.6, 0.9, -6.75);
+  cil("agua", 0.15, 0.15, 0.46, -8.62, 1.0, -6.75, 18);
+  // cadeira de rodas perto da entrada
+  {
+    const x = 7.7, z = -2.2;
+    const rodaG = new THREE.TorusGeometry(0.3, 0.025, 8, 28).rotateY(Math.PI / 2);
+    for (const s of [-1, 1]) { por("acoEsc", rodaG, x + s * 0.3, 0.32, z); por("pneu", new THREE.TorusGeometry(0.08, 0.02, 6, 14).rotateY(Math.PI / 2), x + s * 0.24, 0.1, z - 0.42); caixa("aco", 0.03, 0.55, 0.03, x + s * 0.25, 0.32, z + 0.18); caixa("aco", 0.03, 0.03, 0.5, x + s * 0.25, 0.72, z - 0.06); }
+    caixa("estofado", 0.48, 0.05, 0.44, x, 0.48, z - 0.05);
+    por("estofado", new THREE.BoxGeometry(0.48, 0.42, 0.04), x, 0.82, z + 0.2, 0, -0.12);
+    caixa("aco", 0.5, 0.025, 0.025, x, 1.02, z + 0.26);
+  }
+
   // portas automáticas (deslizam com o avanço da câmera)
   const portaGeo = guardar(new THREE.BoxGeometry(1.62, 2.86, 0.03));
   const portas = [-1, 1].map(s => {
@@ -409,7 +491,7 @@ export async function iniciarHospital({ canvas, nivel = "medio", intro = true, r
     const geo = guardar(mergeGeometries(lista, false));
     lista.forEach(g => g.dispose());
     const m = new THREE.Mesh(geo, M[nome]);
-    const sombra = !["vidro", "luzQuente", "luzFria", "grama", "piso", "terrazo", "asfalto", "teto"].includes(nome);
+    const sombra = !["vidro", "agua", "luzQuente", "luzFria", "grama", "piso", "terrazo", "asfalto", "teto"].includes(nome);
     m.castShadow = sombra && !baixo; m.receiveShadow = !baixo && !["luzQuente", "luzFria", "vidro"].includes(nome);
     if (nome === "vidro") m.renderOrder = 2;
     cena.add(m); malhasEstaticas.push(m);
@@ -517,6 +599,11 @@ export async function iniciarHospital({ canvas, nivel = "medio", intro = true, r
       if (Math.abs(d) > 0.005) { b.v += d * Math.min(1, dt * 10); anima = true; } else b.v = b.alvo;
       destaques[id] && (destaques[id].emissiveIntensity = b.v);
     }
+    if (estado === "intro") {
+      // giroflex alternando vermelho/azul em rajadas duplas
+      const f = (agora / 1000 * 2.2) % 1, rajada = (f < 0.12 || (f > 0.22 && f < 0.34)) ? 2.6 : 0.15;
+      giroflex[0].emissiveIntensity = rajada; giroflex[1].emissiveIntensity = f > 0.5 && (f < 0.62 || (f > 0.72 && f < 0.84)) ? 2.6 : 0.15;
+    }
     if (mixer) {
       // a atendente acompanha os quadros que já seriam desenhados; parada, só se mexe no nível alto (a ~24 qps)
       if (anima || pendente || (alto && agora - ultimoGesto >= 41)) { mixer.update(ultimoGesto ? Math.min(0.1, (agora - ultimoGesto) / 1000) : 0); ultimoGesto = agora; }
@@ -607,7 +694,7 @@ export async function iniciarHospital({ canvas, nivel = "medio", intro = true, r
     visaoGeral() { if (estado === "intro") fimIntro(); irPara(VISAO.pos, VISAO.alvo); },
     destacar(id, ligado) { brilho[id] = brilho[id] || { v: 0, alvo: 0 }; brilho[id].alvo = ligado ? 0.55 : 0; acordar(); },
     destruir() {
-      ativo = false; destruido = true; mixer && mixer.stopAllAction(); clearTimeout(timerGesto);
+      ativo = false; destruido = true; mixer && mixer.stopAllAction(); clearTimeout(timerGesto); clearInterval(timerRelogio);
       removeEventListener("resize", aoRedimensionar); document.removeEventListener("visibilitychange", aoVisibilidade); removeEventListener("pointermove", aoMover);
       cena.traverse(o => { if (o.geometry) o.geometry.dispose(); });
       for (const d of descartaveis) d.dispose && d.dispose();

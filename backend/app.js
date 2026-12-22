@@ -48,7 +48,9 @@ app.use((req, res, next) => {
     "Referrer-Policy": "no-referrer",
     "X-Frame-Options": "DENY",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
-    "Cross-Origin-Opener-Policy": "same-origin"
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "X-DNS-Prefetch-Control": "off"
   });
   if (store.producao()) res.set("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
   if (req.path.startsWith("/api/")) res.set("Cache-Control", "no-store");
@@ -60,6 +62,25 @@ app.use((req, res, next) => {
 app.use("/api", (req, res, next) => {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
   if (req.get("X-Saude-Plus") !== "1") return res.status(403).json({ erro: "Requisição recusada (proteção CSRF)." });
+  // segunda barreira: o navegador informa de onde veio o pedido; outro site é recusado mesmo que forje o cabeçalho
+  const site = req.get("Sec-Fetch-Site");
+  if (site && !["same-origin", "none"].includes(site)) return res.status(403).json({ erro: "Requisição recusada (origem externa)." });
+  const origem = req.get("Origin");
+  if (origem) { try { if (new URL(origem).host !== req.get("Host")) return res.status(403).json({ erro: "Requisição recusada (origem externa)." }); } catch { return res.status(403).json({ erro: "Requisição recusada (origem inválida)." }); } }
+  // corpo só em JSON: impede envio por formulário HTML comum
+  if (req.headers["content-length"] > 0 && !req.is("application/json")) return res.status(415).json({ erro: "Envie os dados em JSON." });
+  next();
+});
+
+// Limite geral por IP (memória do processo): segura robôs e cliques em excesso sem atrapalhar o uso normal.
+const usoApi = new Map();
+const LIMITE_API = 300, JANELA_API_MS = 60e3;
+app.use("/api", (req, res, next) => {
+  const agora = Date.now(), chave = req.ip || "?";
+  let u = usoApi.get(chave);
+  if (!u || agora - u.inicio > JANELA_API_MS) { u = { inicio: agora, n: 0 }; usoApi.set(chave, u); }
+  if (++u.n > LIMITE_API) { res.set("Retry-After", String(Math.ceil((u.inicio + JANELA_API_MS - agora) / 1000))); return res.status(429).json({ erro: "Muitas requisições em pouco tempo. Aguarde alguns segundos." }); }
+  if (usoApi.size > 10000) usoApi.clear();
   next();
 });
 
@@ -99,6 +120,17 @@ function proximaSenha(db, preferencial) {
   const chave = preferencial ? "preferencial" : "normal";
   db.contadores[chave] += 1;
   return (preferencial ? "P" : "N") + String(db.contadores[chave]).padStart(3, "0");
+}
+
+/** Regras de senha: tamanho mínimo, nada óbvio e diferente do nome de usuário. Devolve a mensagem de erro ou "". */
+const SENHAS_FRACAS = new Set(["12345678", "123456789", "1234567890", "87654321", "password", "senha123", "senha1234", "qwerty123", "abcdefgh", "abc12345", "11111111", "00000000", "admin123", "sumauma1", "hospital"]);
+function problemaSenha(senha, usuario = "") {
+  const s = String(senha || "");
+  if (s.length < 8) return "A senha precisa de pelo menos 8 caracteres.";
+  if (s.length > 128) return "A senha pode ter no máximo 128 caracteres.";
+  if (SENHAS_FRACAS.has(s.toLowerCase()) || /^(.)\1+$/.test(s)) return "Senha muito fácil de adivinhar. Misture letras, números e símbolos.";
+  if (usuario && s.toLowerCase().includes(String(usuario).toLowerCase())) return "A senha não pode conter o nome de usuário.";
+  return "";
 }
 
 // ---------- autenticação (cookie HttpOnly; o token nunca fica acessível ao JavaScript) ----------
@@ -155,6 +187,8 @@ function exigir(...tipos) {
 // Limite de tentativas de login por IP e por usuário (memória do processo; reinicia com o serviço).
 const tentativas = new Map();
 const JANELA_MS = 15 * 60e3, MAX_FALHAS = 5;
+const HASH_FALSO = store.hashSenha(crypto.randomBytes(16).toString("hex"));
+const MAX_SESSOES_POR_USUARIO = 5;
 function bloqueado(chave) {
   const t = tentativas.get(chave); if (!t) return false;
   if (Date.now() - t.inicio > JANELA_MS) { tentativas.delete(chave); return false; }
@@ -173,10 +207,13 @@ app.post("/api/login", rota(async (req, res) => {
   if (chaves.some(bloqueado)) return erro(res, 429, "Muitas tentativas. Aguarde alguns minutos e tente novamente.");
   const resultado = await store.alterar(db => {
     const u = db.usuarios.find(x => x.usuario.toLowerCase() === usuario);
+    if (!u) store.senhaConfere(senha, HASH_FALSO); // mesmo custo de tempo: não revela quais usuários existem
     if (!u || !(store.senhaConfere(senha, u.senha) || (senha.trim() !== senha && store.senhaConfere(senha.trim(), u.senha)))) { auditar(db, req, "login recusado", usuario); return null; }
     const token = crypto.randomBytes(32).toString("base64url");
     const agora = new Date();
     db.sessoes = db.sessoes.filter(s => new Date(s.expira) > agora).slice(-300);
+    const minhas = db.sessoes.filter(s => s.usuario === u.usuario);
+    if (minhas.length >= MAX_SESSOES_POR_USUARIO) { const velhas = new Set(minhas.slice(0, minhas.length - MAX_SESSOES_POR_USUARIO + 1)); db.sessoes = db.sessoes.filter(s => !velhas.has(s)); }
     db.sessoes.push({ hash: hashToken(token), usuario: u.usuario, criadaEm: agora.toISOString(), expira: new Date(agora.getTime() + SESSAO_HORAS * 3600e3).toISOString() });
     req.usuario = publicoUsuario(u); auditar(db, req, "login");
     return { token, usuario: publicoUsuario(u) };
@@ -204,6 +241,35 @@ app.post("/api/logout", rota(async (req, res) => {
 
 app.get("/api/me", exigir(), (req, res) => res.json({ ...req.usuario, aviso: AVISO }));
 
+// Troca da própria senha: exige a senha atual e encerra as outras sessões (outros aparelhos).
+app.post("/api/senha", exigir(), rota(async (req, res) => {
+  const atual = String(req.body?.atual || "").slice(0, 200), nova = String(req.body?.nova || "");
+  if (req.usuario.usuario === store.credenciaisAdmin().usuario) return erro(res, 400, "A senha do administrador da plataforma é definida nos segredos do servidor.");
+  const fraca = problemaSenha(nova, req.usuario.usuario); if (fraca) return erro(res, 400, fraca);
+  const chave = "senha:" + req.usuario.usuario;
+  if (bloqueado(chave)) return erro(res, 429, "Muitas tentativas. Aguarde alguns minutos.");
+  const meuHash = hashToken(tokenDe(req));
+  const ok = await store.alterar(db => {
+    const u = db.usuarios.find(x => x.usuario === req.usuario.usuario);
+    if (!u || !store.senhaConfere(atual, u.senha)) { auditar(db, req, "troca de senha recusada"); return false; }
+    if (store.senhaConfere(nova, u.senha)) throw falha(400, "A nova senha precisa ser diferente da atual.");
+    u.senha = store.hashSenha(nova); u.senhaTrocadaEm = agoraISO();
+    db.sessoes = db.sessoes.filter(s => s.usuario !== u.usuario || s.hash === meuHash);
+    auditar(db, req, "trocou a própria senha");
+    return true;
+  });
+  if (!ok) { falhou(chave); return erro(res, 401, "Senha atual incorreta."); }
+  tentativas.delete(chave);
+  res.json({ ok: true });
+}));
+
+// Encerra a sessão em todos os aparelhos (útil se esqueceu logado num computador da escola).
+app.post("/api/sessoes/encerrar", exigir(), rota(async (req, res) => {
+  await store.alterar(db => { db.sessoes = db.sessoes.filter(s => s.usuario !== req.usuario.usuario); auditar(db, req, "encerrou todas as sessões"); });
+  definirCookie(res, "", 0);
+  res.json({ ok: true });
+}));
+
 // Admin troca de setor sem digitar senha a cada clique — só dentro da própria sessão de admin, e fica auditado.
 app.post("/api/admin/setor", exigir("admin"), rota(async (req, res) => {
   const setor = texto(req.body?.setor, 20);
@@ -224,7 +290,7 @@ app.post("/api/usuarios", exigir("admin"), rota(async (req, res) => {
   const senha = String(req.body?.senha || "");
   const tipo = texto(req.body?.tipo, 20).toLowerCase();
   if (!/^[a-z0-9._-]{3,40}$/.test(usuario)) return erro(res, 400, "Usuário deve ter 3 a 40 caracteres (letras, números, ponto, hífen).");
-  if (senha.length < 8) return erro(res, 400, "A senha precisa de pelo menos 8 caracteres.");
+  const fraca = problemaSenha(senha, usuario); if (fraca) return erro(res, 400, fraca);
   if (!TIPOS.includes(tipo)) return erro(res, 400, "Perfil inválido.");
   const novo = await store.alterar(db => {
     if (db.usuarios.some(u => u.usuario.toLowerCase() === usuario)) throw falha(409, "Esse usuário já existe.");
@@ -233,6 +299,21 @@ app.post("/api/usuarios", exigir("admin"), rota(async (req, res) => {
     return publicoUsuario(u);
   });
   res.status(201).json(novo);
+}));
+
+// Admin redefine a senha de alguém da equipe (a pessoa é desconectada de todos os aparelhos).
+app.post("/api/usuarios/:usuario/senha", exigir("admin"), rota(async (req, res) => {
+  const alvo = String(req.params.usuario).toLowerCase(), nova = String(req.body?.senha || "");
+  if (alvo === store.credenciaisAdmin().usuario) return erro(res, 400, "O administrador da plataforma é definido pelos segredos do servidor.");
+  const fraca = problemaSenha(nova, alvo); if (fraca) return erro(res, 400, fraca);
+  await store.alterar(db => {
+    const u = db.usuarios.find(x => x.usuario.toLowerCase() === alvo);
+    if (!u) throw falha(404, "Usuário não encontrado.");
+    u.senha = store.hashSenha(nova); u.senhaTrocadaEm = agoraISO();
+    db.sessoes = db.sessoes.filter(s => s.usuario.toLowerCase() !== alvo);
+    auditar(db, req, "redefiniu senha", alvo);
+  });
+  res.json({ ok: true });
 }));
 
 app.delete("/api/usuarios/:usuario", exigir("admin"), rota(async (req, res) => {
